@@ -1,5 +1,11 @@
 # @whereq/cloud
 
+## 0.9.1
+
+### Patch Changes
+
+- the release pipeline now publishes through npm trusted publishing (OIDC) — no npm token is stored anywhere
+
 ## 0.9.0
 
 ### Minor Changes
