@@ -30,12 +30,27 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          # Node 22 ships the npm CLI that Trusted Publishing needs (>= 11.5.1).
-          node-version: 22
+          # Node 24 is required: npm trusted publishing needs the npm CLI
+          # (>= 11.5.1) to do the OIDC exchange, and Node 24 is the line that
+          # ships npm 11.x. Node 22 ships npm 10.x, which cannot publish via
+          # OIDC at all.
+          node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
       - run: pnpm install --frozen-lockfile
+
+      # Trusted Publishing requires the npm CLI itself to do the OIDC exchange,
+      # so make sure it is new enough. pnpm stays the installer; npm publishes.
+      - name: upgrade the npm CLI
+        run: npm install -g npm@11
+
+      # setup-node writes an auth placeholder into the runner's .npmrc. While
+      # that entry is there npm believes it already has a token and never asks
+      # for the OIDC identity, so the publish would fail with ENEEDAUTH. There
+      # is no token to fall back on any more — remove the placeholder.
+      - name: drop the setup-node auth placeholder
+        run: npm config delete '//registry.npmjs.org/:_authToken' --location=user || true
 
       # Fail fast on a stale version. The publish ships the version in
       # package.json, not the tag string — so a tag left over from the previous
@@ -57,18 +72,33 @@ jobs:
       - run: pnpm run test
       - run: pnpm run build
 
-      # Trusted Publishing requires the npm CLI itself to do the OIDC exchange,
-      # so make sure it is new enough. pnpm stays the installer; npm publishes.
-      - name: upgrade the npm CLI
-        run: npm install -g npm@latest
+      # Re-running a tag must not die on "cannot publish over the previously
+      # published versions". Skip the publish when the version is already on
+      # the registry, and carry on to the GitHub Release.
+      - name: check whether the version is already published
+        id: published
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if npm view "@whereq/cloud@$version" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::@whereq/cloud@$version is already on the registry - skipping the publish."
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            echo "@whereq/cloud@$version is not on the registry yet - publishing it."
+          fi
 
       - name: publish to npm
+        if: steps.published.outputs.published != 'true'
         run: npm publish
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: "true"
 
       - name: create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::notice::the release for $GITHUB_REF_NAME already exists - leaving it alone."
+          else
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          fi

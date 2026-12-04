@@ -64,7 +64,12 @@ That's it. `npm i @whereq/cloud@latest` picks up the new version within a minute
   repository *and this workflow filename*. Renaming the file breaks publishing until the
   npm side is updated. The git ref is not part of that match, so tag builds work.
 - The release job runs the green bar (typecheck → test → build) before publishing, and
-  publishes with the **npm CLI** (not pnpm) — npm's OIDC exchange needs npm ≥ 11.5.1.
+  publishes with the **npm CLI** (not pnpm) — npm's OIDC exchange needs npm ≥ 11.5.1, so the
+  job runs on Node 24 and upgrades the npm CLI to the latest 11.x.
+- The job deletes setup-node's auth placeholder (`npm config delete` of the
+  `_authToken` entry) before publishing. While that entry is in the runner's `.npmrc`, npm
+  believes it already has a token and never asks for the OIDC identity — the publish would
+  fail with `ENEEDAUTH`.
 - `pnpm/action-setup` reads **`"packageManager": "pnpm@…"`** from `package.json` — keep it set or CI
   fails at setup.
 - `pnpm-lock.yaml` must be committed (CI uses `--frozen-lockfile`); run `pnpm install` after dep changes.
@@ -76,10 +81,10 @@ That's it. `npm i @whereq/cloud@latest` picks up the new version within a minute
   Publisher → GitHub Actions:
   - Organization or user: `whereq` · Repository: `whereq-cloud-js`
   - Workflow filename: `release.yml` · Environment: leave empty
-  - Allowed actions: `npm publish`
-- No `NPM_TOKEN` secret is needed — the workflow authenticates via OIDC. The
-  `NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}` line resolves to empty and is unused; publish
-  authenticates via OIDC when no token is configured.
+  - Allowed actions: `npm publish` and `npm dist-tag`
+- No `NPM_TOKEN` secret is needed — the workflow authenticates via OIDC. The publish step
+  sets no `NODE_AUTH_TOKEN` at all and the `NPM_TOKEN` secret has been deleted from the repo,
+  so npm does the OIDC exchange instead of sending a token.
 - `package.json` has `publishConfig: { access: "public", provenance: true }`; the workflow has
   `id-token: write` for OIDC provenance.
 - **First publish** (`0.1.0`): the workflow publishes the version in `package.json` on the
