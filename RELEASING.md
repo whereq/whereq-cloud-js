@@ -82,6 +82,10 @@ That's it. `npm i @whereq/cloud@latest` picks up the new version within a minute
   - Organization or user: `whereq` · Repository: `whereq-cloud-js`
   - Workflow filename: `release.yml` · Environment: leave empty
   - Allowed actions: `npm publish` and `npm dist-tag`
+- **Publishing access** — npmjs.com → `@whereq/cloud` → Settings → Publishing →
+  *Publishing access*: **"Require two-factor authentication and disallow bypass
+  2fa tokens"**. With that set, a token could not publish even if one were
+  added back.
 - No `NPM_TOKEN` secret is needed — the workflow authenticates via OIDC. The publish step
   sets no `NODE_AUTH_TOKEN` at all and the `NPM_TOKEN` secret has been deleted from the repo,
   so npm does the OIDC exchange instead of sending a token.
